@@ -3759,6 +3759,7 @@ end
 local CompactVendorFrameMerchantButtonQuantityTemplate do
 
     ---@class CompactVendorFrameMerchantButtonQuantityTemplate : Button
+    ---@field public GetParent fun(self: CompactVendorFrameMerchantButtonQuantityTemplate): CompactVendorFrameMerchantButtonTemplate
     ---@field public Bg TextureBase
     ---@field public Name FontString
     ---@field public StackSplitFrameOwnedBy? CompactVendorFrameMerchantButtonTemplate
@@ -3773,62 +3774,41 @@ local CompactVendorFrameMerchantButtonQuantityTemplate do
     ---@type BuyEmAll
     local BuyEmAll do
 
-        ---@alias BuyEmAll fun(): buyEmAllFrame: BuyEmAllFrame?, buyEmAll: BuyEmAllFunc?
+        ---@alias BuyEmAll (fun(action: "Show", anchorFrame: Frame, itemIndexOrMerchantItemInfo: number|MerchantItemInfo, callbackFunc?: fun(frame: BuyEmAllFrame)): BuyEmAllFrame?) | (fun(action: "Hide"): BuyEmAllFrame?) | (fun(action: "Frame"): BuyEmAllFrame?)
 
         ---@class BuyEmAllFrame : Frame
 
         ---@class BuyEmAllAPI
-        ---@field public MerchantItemButton_OnModifiedClick fun(self: BuyEmAllAPI, ...)
-
-        ---@alias BuyEmAllFunc fun(frame: Button, button: mouseButton): success: boolean
-
-        ---@type BuyEmAllFunc?
-        local buyEmAllFunc
-
-        local buyEmAllFuncEnv = setmetatable({
-            IsShiftKeyDown = function() return true end,
-        }, {
-            __index = _G,
-        })
-
-        local hasErrored = false
+        ---@field public OpenStackSplitFrame fun(self: BuyEmAllAPI, anchorFrame: Frame, itemIndexOrMerchantItemInfo: number|MerchantItemInfo, callbackFunc?: fun(frame: BuyEmAllFrame))
 
         ---@type BuyEmAll
-        function BuyEmAll()
-            ---@type BuyEmAllFrame
-            local buyEmAllFrame = _G.BuyEmAllFrame ---@diagnostic expect-line: undefined-field
+        function BuyEmAll(action, anchorFrame, itemIndexOrMerchantItemInfo, callbackFunc)
+            local buyEmAll = _G["BuyEmAll"] ---@class BuyEmAllAPI
+            if not buyEmAll or type(buyEmAll) ~= "table" or type(buyEmAll.OpenStackSplitFrame) ~= "function" then
+                return
+            end
+            local buyEmAllFrame = _G["BuyEmAllFrame"] ---@type BuyEmAllFrame?
             if not buyEmAllFrame or type(buyEmAllFrame) ~= "table" or type(buyEmAllFrame.GetObjectType) ~= "function" then
                 return
             end
-            ---@type BuyEmAllAPI
-            local buyEmAll = _G.BuyEmAll ---@diagnostic expect-line: undefined-field
-            if not buyEmAll or type(buyEmAll) ~= "table" or type(buyEmAll.MerchantItemButton_OnModifiedClick) ~= "function" then
-                return
+            if action == "Hide" then
+                buyEmAllFrame:Hide()
+                return buyEmAllFrame
+            elseif action == "Frame" then
+                return buyEmAllFrame
             end
-            if not buyEmAllFunc then
-                ---@type BuyEmAllFunc
-                buyEmAllFunc = function(frame, button)
-                    local func = buyEmAll.MerchantItemButton_OnModifiedClick
-                    func = setfenv(func, buyEmAllFuncEnv)
-                    local success, result = pcall(func, buyEmAll, frame, button)
-                    if not success and not hasErrored then
-                        hasErrored = true
-                        print(addonName, "tried to use BuyEmAll but there was an error:", result)
-                    end
-                    return success
-                end
-            end
-            return buyEmAllFrame, buyEmAllFunc
+            buyEmAll:OpenStackSplitFrame(anchorFrame, itemIndexOrMerchantItemInfo, callbackFunc)
+            return buyEmAllFrame
         end
 
     end
 
     function CompactVendorFrameMerchantButtonQuantityTemplate:Open()
-        ---@type CompactVendorFrameMerchantButtonTemplate
-        local owner = self:GetParent() ---@diagnostic expect-line: assign-type-mismatch
-        local buyEmAllFrame, buyEmAllFunc = BuyEmAll()
-        if buyEmAllFrame and buyEmAllFunc and buyEmAllFunc(owner, "LeftButton") then
-            buyEmAllFrame:SetPoint("BOTTOMLEFT", self, "TOPLEFT", 8, 0)
+        local owner = self:GetParent()
+        if not owner.merchantItem then
+            return
+        end
+        if BuyEmAll("Show", owner, owner.merchantItem.index, function(frame) frame:SetPoint("BOTTOMLEFT", self, "TOPLEFT", 8, 0) end) then
             return
         end
         self.StackSplitFrame:OpenStackSplitFrame(250, self, "TOPLEFT", "TOPRIGHT")
@@ -3836,16 +3816,18 @@ local CompactVendorFrameMerchantButtonQuantityTemplate do
     end
 
     function CompactVendorFrameMerchantButtonQuantityTemplate:Close()
-        local buyEmAllFrame = BuyEmAll()
-        if buyEmAllFrame then
-            buyEmAllFrame:Hide()
+        local owner = self:GetParent()
+        if not owner.merchantItem then
+            return
+        end
+        if BuyEmAll("Hide") then
             return
         end
         self.StackSplitFrame:Hide()
     end
 
     function CompactVendorFrameMerchantButtonQuantityTemplate:IsOpen()
-        local buyEmAllFrame = BuyEmAll()
+        local buyEmAllFrame = BuyEmAll("Frame")
         if buyEmAllFrame then
             local _, relativeTo = buyEmAllFrame:GetPoint()
             return self == relativeTo and buyEmAllFrame:IsShown()
