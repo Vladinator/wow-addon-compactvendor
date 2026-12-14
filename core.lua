@@ -3816,10 +3816,6 @@ local CompactVendorFrameMerchantButtonQuantityTemplate do
     end
 
     function CompactVendorFrameMerchantButtonQuantityTemplate:Close()
-        local owner = self:GetParent()
-        if not owner.merchantItem then
-            return
-        end
         if BuyEmAll("Hide") then
             return
         end
